@@ -1,0 +1,82 @@
+name: Build Aseprite for Windows 7
+
+on:
+workflow_dispatch:
+push:
+branches:
+- main
+
+permissions:
+contents: read
+
+jobs:
+build:
+name: Build Aseprite 1.3.14.3 x64
+runs-on: windows-2022
+timeout-minutes: 120
+
+steps:
+  - name: Checkout Aseprite
+    uses: actions/checkout@v4
+    with:
+      repository: aseprite/aseprite
+      ref: v1.3.14.3
+      submodules: recursive
+      fetch-depth: 0
+
+  - name: Setup MSVC
+    uses: TheMrMilchmann/setup-msvc-dev@v4
+    with:
+      arch: x64
+
+  - name: Install Ninja
+    uses: aseprite/get-ninja@main
+
+  - name: Install Skia
+    shell: bash
+    run: |
+      SKIA_URL=$(bash laf/misc/skia-url.sh | tail -n 1)
+      echo "Skia URL: $SKIA_URL"
+
+      mkdir -p skia
+
+      curl -L --fail "$SKIA_URL" -o skia.zip
+
+      unzip -q skia.zip -d skia
+
+  - name: Configure CMake
+    shell: bash
+    run: |
+      cmake -S . -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DLAF_BACKEND=skia \
+        -DSKIA_DIR="${GITHUB_WORKSPACE}/skia" \
+        -DSKIA_LIBRARY_DIR="${GITHUB_WORKSPACE}/skia/out/Release-x64" \
+        -DENABLE_SCRIPTING=ON \
+        -DENABLE_TESTS=OFF
+
+  - name: Build Aseprite
+    shell: bash
+    run: |
+      cmake --build build \
+        --target aseprite \
+        --parallel 2
+
+  - name: Verify executable
+    shell: bash
+    run: |
+      if [ ! -f build/bin/aseprite.exe ]; then
+        echo "Aseprite executable not found!"
+        exit 1
+      fi
+
+      echo "Build successful!"
+      ls -lh build/bin/aseprite.exe
+
+  - name: Upload Aseprite
+    uses: actions/upload-artifact@v4
+    with:
+      name: Aseprite-Windows7-x64
+      path: build/bin/
+      if-no-files-found: error
+      retention-days: 30
