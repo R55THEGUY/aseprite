@@ -9,7 +9,7 @@ jobs:
     timeout-minutes: 90
 
     steps:
-      # 1. Download official Aseprite source
+      # 1. Checkout official Aseprite source
       - name: Checkout Aseprite
         uses: actions/checkout@v4
         with:
@@ -18,7 +18,7 @@ jobs:
           submodules: recursive
           fetch-depth: 1
 
-      # 2. Configure Visual C++
+      # 2. Setup MSVC
       - name: Setup MSVC
         uses: TheMrMilchmann/setup-msvc-dev@v4
         with:
@@ -42,27 +42,39 @@ jobs:
 
           unzip "$skia_file" -d skia
 
-      # 5. Configure CMake
+      # 5. Configure Aseprite
       - name: Configure Aseprite
-        shell: bash
+        shell: pwsh
         run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_CXX_FLAGS="/D_WIN32_WINNT=0x0601 /DWINVER=0x0601" \
-            -DENABLE_TESTS=OFF \
-            -DENABLE_SCRIPTING=ON \
-            -DENABLE_CCACHE=OFF \
-            -DLAF_BACKEND=skia \
-            -DSKIA_DIR="$(realpath skia)" \
-            -DSKIA_LIBRARY_DIR="$(realpath skia/out/Release-x64)"
+          $skiaDir = (Resolve-Path "skia").Path
+          $skiaLib = (Resolve-Path "skia/out/Release-x64").Path
+
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            "-DCMAKE_C_FLAGS=/D_WIN32_WINNT=0x0601 /DWINVER=0x0601" `
+            "-DCMAKE_CXX_FLAGS=/D_WIN32_WINNT=0x0601 /DWINVER=0x0601" `
+            -DENABLE_TESTS=OFF `
+            -DENABLE_SCRIPTING=ON `
+            -DENABLE_CCACHE=OFF `
+            -DLAF_BACKEND=skia `
+            "-DSKIA_DIR=$skiaDir" `
+            "-DSKIA_LIBRARY_DIR=$skiaLib"
+
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
 
       # 6. Compile
       - name: Compile Aseprite
-        shell: bash
+        shell: pwsh
         run: |
           cmake --build build --target aseprite --parallel 2
 
-      # 7. Package executable
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      # 7. Package application
       - name: Package Aseprite
         shell: pwsh
         run: |
@@ -74,7 +86,7 @@ jobs:
             -Path "package/*" `
             -DestinationPath "Aseprite-1.3.14.3-Windows-x64.zip"
 
-      # 8. Upload ZIP
+      # 8. Upload artifact
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
